@@ -1,0 +1,34 @@
+{
+  "campaign_id": "20261226103354",
+  "service": "contract-service",
+  "configuration": "kubernetes-dapr",
+  "category": "panne-injectee",
+  "measurement": "GET contract detailed through Billing Dapr sidecar",
+  "started_utc": "2026-12-26T10:34:02.292243+00:00",
+  "ended_utc": "2026-12-26T10:37:03.562532+00:00",
+  "failures": 3,
+  "observation_seconds": 181.270289,
+  "detected_downtime_seconds": 114.00390399999999,
+  "estimated_uptime_seconds": 67.266385,
+  "sample_count": 161,
+  "interval_seconds": 1,
+  "request_timeout_seconds": 4,
+  "metrics": {
+    "mttf_session_adapted_seconds": 22.417598666666663,
+    "mtbf_experimental_seconds": 22.422128333333333,
+    "mttr_experimental_seconds": 38.00130133333333
+  },
+  "production_estimates": {
+    "mttf": null,
+    "mtbf": null,
+    "mttr": null
+  },
+  "limits": [
+    "Failures are deliberately injected; their timing determines the experimental MTTF/MTBF.",
+    "MTTF session adaptation is mean time from healthy observation to first injected failure, not physical asset lifetime.",
+    "Sessions are sequential service periods, not an independent lifetime cohort; initial pod age is excluded.",
+    "Downtime is measured from first observed failed response to third consecutive correct response.",
+    "Observed uptime is an estimate from periodic probes; timeouts and sampling affect boundaries.",
+    "A short campaign on one node does not estimate production reliability."
+  ]
+}

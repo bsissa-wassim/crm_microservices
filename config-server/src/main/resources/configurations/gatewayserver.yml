@@ -1,0 +1,32 @@
+server:
+  port: 8080
+spring:
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 30s
+      routes:
+        - id: user-service
+          uri: lb://userservice
+          predicates:
+            - Path=/api/auth/**,/api/users/**
+        - id: customer-service
+          uri: lb://customerservice
+          predicates:
+            - Path=/api/customers/**
+        - id: plan-service
+          uri: lb://planservice
+          predicates:
+            - Path=/api/plans/**,/api/basic-plans/**
+        - id: contract-service
+          uri: lb://contractservice
+          predicates:
+            - Path=/api/contracts/**
+        - id: billing-service
+          uri: lb://billingservice
+          predicates:
+            - Path=/api/billings/**,/api/payments/**

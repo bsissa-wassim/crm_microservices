@@ -1,0 +1,41 @@
+configurl: http://localhost:8070
+
+spring:
+  profiles:
+    active: local
+  main:
+    allow-bean-definition-overriding: true
+  config:
+    import: configserver:${configurl}
+  application:
+    name: "gatewayserver"
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        - id: user-service
+          uri: lb://userservice
+          predicates:
+            - Path=/api/users/**,/api/auth/**
+        - id: customer-service
+          uri: lb://customerservice
+          predicates:
+            - Path=/api/customers/**
+        - id: billing-service
+          uri: lb://billingservice
+          predicates:
+            - Path=/api/billings/**,/api/payments/**
+        - id: contract-service
+          uri: lb://contractservice
+          predicates:
+            - Path=/api/contracts/**
+        - id: plan-service
+          uri: lb://planservice
+          predicates:
+            - Path=/api/plans/**,/api/basic-plans/**
+    config:
+      profile: prod
+      fail-fast: true
+      uri: ${configurl}

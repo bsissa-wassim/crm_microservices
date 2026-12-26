@@ -1,0 +1,42 @@
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-pubsub
+  namespace: crm-lab
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+  - name: brokers
+    value: kafka:9092
+  - name: authType
+    value: none
+  - name: disableTls
+    value: 'true'
+  - name: consumerGroup
+    value: crm-lab-notification
+  - name: initialOffset
+    value: oldest
+  - name: allowedTopics
+    value: crm-email,crm-email-dlq
+  - name: publishingScopes
+    value: billingservice=crm-email;notificationservice=crm-email-dlq
+  - name: subscriptionScopes
+    value: billingservice=;notificationservice=crm-email
+scopes:
+- billingservice
+- notificationservice
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: crm-email
+  namespace: crm-lab
+spec:
+  pubsubname: crm-pubsub
+  topic: crm-email
+  routes:
+    default: /internal/events/email
+  deadLetterTopic: crm-email-dlq
+scopes:
+- notificationservice

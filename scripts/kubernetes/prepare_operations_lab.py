@@ -1,0 +1,38 @@
+"""Prepare isolated monitoring, read-only RBAC and scheduled customer database backup."""
+from pathlib import Path
+import json,secrets,yaml
+ROOT=Path(__file__).resolve().parents[2]
+OUT=ROOT/'.local/k8s-lab'
+NS='crm-lab'
+def obj(kind,name,**kwargs):return dict(apiVersion='v1',kind=kind,metadata={'name':name,'namespace':NS},**kwargs)
+def deploy(name,image,port,mounts,volumes,args=None,env=None,uid=None):
+    c={'name':name,'image':image,'ports':[{'containerPort':port}],'volumeMounts':mounts,'resources':{'requests':{'cpu':'50m','memory':'64Mi'},'limits':{'cpu':'500m','memory':'256Mi'}}}
+    if args:c['args']=args
+    if env:c['env']=env
+    pod={'enableServiceLinks':False,'containers':[c],'volumes':volumes,'securityContext':{'fsGroup':uid or 65534}}
+    return {'apiVersion':'apps/v1','kind':'Deployment','metadata':{'name':name,'namespace':NS},'spec':{'replicas':1,'strategy':{'type':'Recreate'},'selector':{'matchLabels':{'app':name}},'template':{'metadata':{'labels':{'app':name}},'spec':pod}}}
+def svc(name,port):return obj('Service',name,spec={'selector':{'app':name},'ports':[{'port':port,'targetPort':port}]})
+def pvc(name):return obj('PersistentVolumeClaim',name,spec={'accessModes':['ReadWriteOnce'],'resources':{'requests':{'storage':'1Gi'}}})
+def cmvolume(name):return {'name':name,'configMap':{'name':name}}
+ports=json.loads((OUT/'summary.json').read_text())['applications']
+config={'global':{'scrape_interval':'10s','evaluation_interval':'10s'},'rule_files':['/etc/prometheus/alerts.yml'],'scrape_configs':[{'job_name':name,'metrics_path':'/actuator/prometheus','static_configs':[{'targets':[f'{name}:{port}']}]} for name,port in ports.items()]}
+config['scrape_configs']=[{'job_name':'spring','metrics_path':'/actuator/prometheus','kubernetes_sd_configs':[{'role':'pod','namespaces':{'names':[NS]}}],'relabel_configs':[{'source_labels':['__meta_kubernetes_pod_label_app'],'regex':'('+'|'.join(ports)+')','action':'keep'},{'source_labels':['__meta_kubernetes_pod_container_name'],'regex':'daprd','action':'drop'},{'source_labels':['__meta_kubernetes_pod_container_port_number'],'regex':'('+'|'.join(str(p) for p in ports.values())+')','action':'keep'},{'source_labels':['__meta_kubernetes_pod_label_app'],'target_label':'job'},{'source_labels':['__meta_kubernetes_pod_name'],'target_label':'pod'}]}]
+config['scrape_configs'].append({'job_name':'dapr','kubernetes_sd_configs':[{'role':'pod','namespaces':{'names':[NS]}}],'relabel_configs':[{'source_labels':['__meta_kubernetes_pod_container_name'],'regex':'daprd','action':'keep'},{'source_labels':['__meta_kubernetes_pod_container_port_number'],'regex':'9090','action':'keep'},{'source_labels':['__meta_kubernetes_pod_label_app'],'target_label':'app'}]})
+alerts={'groups':[{'name':'crm-availability','rules':[{'alert':'CRMServiceUnavailable','expr':'up{job!="dapr"} == 0','for':'30s','labels':{'severity':'warning'},'annotations':{'summary':'Service {{ $labels.job }} indisponible pour Prometheus'}}]}]}
+monitor=[obj('ServiceAccount','crm-prometheus'),obj('ConfigMap','crm-prometheus',data={'prometheus.yml':yaml.safe_dump(config,sort_keys=False),'alerts.yml':yaml.safe_dump(alerts,sort_keys=False)}),pvc('prometheus-data'),svc('prometheus',9090)]
+prom=deploy('prometheus','prom/prometheus:v3.5.0',9090,[{'name':'crm-prometheus','mountPath':'/etc/prometheus'},{'name':'data','mountPath':'/prometheus'}],[cmvolume('crm-prometheus'),{'name':'data','persistentVolumeClaim':{'claimName':'prometheus-data'}}],['--config.file=/etc/prometheus/prometheus.yml','--storage.tsdb.path=/prometheus','--storage.tsdb.retention.time=3d'])
+prom['spec']['template']['spec']['serviceAccountName']='crm-prometheus'
+monitor.append(prom)
+for name,sa,rules in [('crm-metrics-reader','crm-prometheus',[{'apiGroups':[''],'resources':['pods'],'verbs':['get','list','watch']}]),('crm-reader','crm-reader',[{'apiGroups':[''],'resources':['pods','services','events','persistentvolumeclaims'],'verbs':['get','list','watch']},{'apiGroups':['apps'],'resources':['deployments','replicasets'],'verbs':['get','list','watch']}])]:
+    if sa!='crm-prometheus':monitor.append(obj('ServiceAccount',sa,automountServiceAccountToken=False))
+    monitor += [{'apiVersion':'rbac.authorization.k8s.io/v1','kind':'Role','metadata':{'name':name,'namespace':NS},'rules':rules},{'apiVersion':'rbac.authorization.k8s.io/v1','kind':'RoleBinding','metadata':{'name':name,'namespace':NS},'subjects':[{'kind':'ServiceAccount','name':sa,'namespace':NS}],'roleRef':{'apiGroup':'rbac.authorization.k8s.io','kind':'Role','name':name}}]
+secretpath=OUT/'grafana-secret.yaml'
+if not secretpath.exists():secretpath.write_text(yaml.safe_dump(obj('Secret','grafana-admin',type='Opaque',stringData={'password':secrets.token_urlsafe(24)}),sort_keys=False))
+provision=ROOT/'observability/grafana/provisioning'
+monitor += [obj('ConfigMap','grafana-datasources',data={'prometheus.yml':(provision/'datasources/prometheus.yml').read_text()}),obj('ConfigMap','grafana-provider',data={'dashboard.yml':yaml.safe_dump({'apiVersion':1,'providers':[{'name':'CRM','type':'file','options':{'path':'/var/lib/grafana/dashboards'}}]},sort_keys=False)}),obj('ConfigMap','grafana-dashboards',data={'crm-services-dashboard.json':(provision/'dashboards/crm-services-dashboard.json').read_text()}),pvc('grafana-data'),svc('grafana',3000)]
+monitor.append(deploy('grafana','grafana/grafana:12.1.0',3000,[{'name':'data','mountPath':'/var/lib/grafana'},{'name':'grafana-datasources','mountPath':'/etc/grafana/provisioning/datasources'},{'name':'grafana-provider','mountPath':'/etc/grafana/provisioning/dashboards'},{'name':'grafana-dashboards','mountPath':'/var/lib/grafana/dashboards'}],[{'name':'data','persistentVolumeClaim':{'claimName':'grafana-data'}},cmvolume('grafana-datasources'),cmvolume('grafana-provider'),cmvolume('grafana-dashboards')],env=[{'name':'GF_SECURITY_ADMIN_PASSWORD','valueFrom':{'secretKeyRef':{'name':'grafana-admin','key':'password'}}},{'name':'GF_ANALYTICS_REPORTING_ENABLED','value':'false'},{'name':'GF_ANALYTICS_CHECK_FOR_UPDATES','value':'false'}],uid=472))
+(OUT/'04-monitoring.yaml').write_text(yaml.safe_dump_all(monitor,sort_keys=False))
+pg=next(d for d in yaml.safe_load_all((OUT/'02-infrastructure.yaml').read_text()) if d['kind']=='Deployment' and d['metadata']['name']=='postgres-customer')['spec']['template']['spec']['containers'][0]['image']
+backup=[pvc('customer-backups'),obj('ServiceAccount','crm-backup',automountServiceAccountToken=False),{'apiVersion':'batch/v1','kind':'CronJob','metadata':{'name':'customer-backup','namespace':NS},'spec':{'schedule':'0 2 * * *','timeZone':'Etc/UTC','concurrencyPolicy':'Forbid','successfulJobsHistoryLimit':2,'failedJobsHistoryLimit':2,'jobTemplate':{'spec':{'backoffLimit':1,'activeDeadlineSeconds':300,'template':{'spec':{'restartPolicy':'Never','serviceAccountName':'crm-backup','automountServiceAccountToken':False,'containers':[{'name':'backup','image':pg,'env':[{'name':'PGPASSWORD','valueFrom':{'secretKeyRef':{'name':'crm-lab-secrets','key':'POSTGRES_PASSWORD'}}}],'command':['/bin/sh','-ec','umask 077; pg_dump -h postgres-customer -U postgres -d customer -Fc -f /backups/customer-$(date -u +%Y%m%dT%H%M%SZ).dump; find /backups -name "customer-*.dump" -mtime +7 -delete; ls -lh /backups'],'volumeMounts':[{'name':'backups','mountPath':'/backups'}],'resources':{'requests':{'cpu':'50m','memory':'64Mi'},'limits':{'cpu':'500m','memory':'256Mi'}}}],'volumes':[{'name':'backups','persistentVolumeClaim':{'claimName':'customer-backups'}}]}}}}}}]
+(OUT/'06-operations.yaml').write_text(yaml.safe_dump_all(backup,sort_keys=False))
+print('Monitoring/RBAC and customer backup manifests generated. Credentials remain local. No deployment performed.')

@@ -1,0 +1,28 @@
+﻿# Build outputs and caches
+**/target/
+**/__pycache__/
+*.py[cod]
+/.maven-test-cache/
+/.local/
+
+# Local credentials; publish templates only
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Editor and operating-system files
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

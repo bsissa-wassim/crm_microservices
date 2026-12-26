@@ -1,0 +1,14 @@
+configurl: http://localhost:8070
+
+spring:
+  profiles:
+    active: local
+  config:
+    import: configserver:${configurl}
+  application:
+    name: "customerservice"
+  cloud:
+    config:
+      profile: prod
+      fail-fast: true
+      uri: ${configurl}

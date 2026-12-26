@@ -1,0 +1,63 @@
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: crm-lab-dapr
+  namespace: crm-lab
+spec:
+  mtls:
+    enabled: true
+    controlPlaneTrustDomain: cluster.local
+    sentryAddress: dapr-sentry.dapr-system.svc.cluster.local:443
+  tracing:
+    samplingRate: '1'
+  accessControl:
+    defaultAction: deny
+    trustDomain: public
+    policies:
+    - appId: billingservice
+      namespace: crm-lab
+      trustDomain: public
+      defaultAction: deny
+      operations:
+      - name: /api/contracts/**
+        httpVerb:
+        - GET
+        action: allow
+---
+apiVersion: dapr.io/v1alpha1
+kind: Resiliency
+metadata:
+  name: crm-lab-resiliency
+  namespace: crm-lab
+spec:
+  policies:
+    timeouts:
+      contractTimeout: 3s
+    retries:
+      transientRetry:
+        policy: constant
+        duration: 500ms
+        maxRetries: 2
+      subscriberRetry:
+        policy: constant
+        duration: 1s
+        maxRetries: 3
+    circuitBreakers:
+      contractBreaker:
+        maxRequests: 1
+        interval: 30s
+        timeout: 5s
+        trip: consecutiveFailures >= 3
+  targets:
+    apps:
+      contractservice:
+        timeout: contractTimeout
+        retry: transientRetry
+        circuitBreaker: contractBreaker
+    components:
+      crm-pubsub:
+        inbound:
+          retry: subscriberRetry
+scopes:
+- billingservice
+- notificationservice

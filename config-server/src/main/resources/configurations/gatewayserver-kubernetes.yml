@@ -1,0 +1,25 @@
+# Complete route list: Spring configuration replaces lists instead of merging entries.
+spring:
+  cloud:
+    gateway:
+      routes:
+      - id: user-service
+        uri: http://user-service:8010
+        predicates:
+        - Path=/api/auth/**,/api/users/**
+      - id: customer-service
+        uri: http://customer-service:8020
+        predicates:
+        - Path=/api/customers/**
+      - id: plan-service
+        uri: http://plan-service:8040
+        predicates:
+        - Path=/api/plans/**,/api/basic-plans/**
+      - id: contract-service
+        uri: http://contract-service:8030
+        predicates:
+        - Path=/api/contracts/**
+      - id: billing-service
+        uri: http://billing-service:8050
+        predicates:
+        - Path=/api/billings/**,/api/payments/**

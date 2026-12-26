@@ -1,0 +1,39 @@
+server:
+  port: 8090
+spring:
+  mail:
+    host: ${SMTP_HOST:mailpit}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp:
+        auth: ${SMTP_AUTH:false}
+        starttls.enable: ${SMTP_STARTTLS:false}
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
+  cloud:
+    function:
+      definition: emailNotificationFunction
+    stream:
+      bindings:
+        emailNotificationFunction-in-0:
+          destination: emailNotification-out-0
+          group: notification-email-v1
+          content-type: application/json
+          consumer:
+            max-attempts: 3
+            back-off-initial-interval: 1000
+            back-off-max-interval: 10000
+      kafka:
+        binder:
+          replication-factor: 1
+        bindings:
+          emailNotificationFunction-in-0:
+            consumer:
+              enable-dlq: true
+              dlq-name: notification-email-v1-dlq
+notification:
+  mail:
+    from: ${SMTP_FROM:noreply@crm.local}

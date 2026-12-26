@@ -1,0 +1,62 @@
+services:
+  config-server:
+    environment:
+      SPRING_PROFILES_ACTIVE: native
+  user-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+      CRM_BOOTSTRAP_ADMIN_ENABLED: ${CRM_BOOTSTRAP_ADMIN_ENABLED:-false}
+      CRM_BOOTSTRAP_ADMIN_USERNAME: ${CRM_BOOTSTRAP_ADMIN_USERNAME:-}
+      CRM_BOOTSTRAP_ADMIN_EMAIL: ${CRM_BOOTSTRAP_ADMIN_EMAIL:-}
+      CRM_BOOTSTRAP_ADMIN_PASSWORD: ${CRM_BOOTSTRAP_ADMIN_PASSWORD:-}
+  customer-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+    depends_on:
+      postgres5435:
+        condition: service_healthy
+  plan-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+  contract-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+  billing-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+  notification-service:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.v1}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env.v1}
+      ENCRYPTION_IV: ${ENCRYPTION_IV:?Set ENCRYPTION_IV in .env.v1}
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+  mailpit:
+    container_name: crm_microservices-mailpit
+    image: axllent/mailpit:v1.27.4
+    restart: unless-stopped
+    networks:
+    - app-network
+    ports:
+    - 127.0.0.1:8025:8025
+  prometheus:
+    profiles:
+    - monitoring
+  grafana:
+    profiles:
+    - monitoring

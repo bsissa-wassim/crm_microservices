@@ -1,0 +1,36 @@
+# Kubernetes only: stable Services, no Eureka. Compose keeps its existing profiles.
+eureka:
+  client:
+    enabled: false
+server:
+  shutdown: graceful
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  cloud:
+    discovery:
+      enabled: false
+    service-registry:
+      auto-registration:
+        enabled: false
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
+          userservice:
+            url: http://user-service:8010
+          customerservice:
+            url: http://customer-service:8020
+          planservice:
+            url: http://plan-service:8040
+          contractservice:
+            url: http://contract-service:8030
+          billingservice:
+            url: http://billing-service:8050
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -1,0 +1,11 @@
+server:
+  port: 8050
+spring:
+  datasource:
+    url: ${BILLING_DB_URL:jdbc:postgresql://postgres5434:5432/billing}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
